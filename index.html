@@ -1,153 +1,893 @@
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <title>3 Bölümlü Kare Macerası</title>
-    <style>
-        body {
-            margin: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            background-color: #1a1a2e;
-            color: #ffffff;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        canvas {
-            border: 3px solid #e94560;
-            background-color: #16213e;
-            box-shadow: 0 0 20px rgba(233, 69, 96, 0.3);
-        }
-        .info {
-            margin-bottom: 10px;
-            font-size: 18px;
-        }
-    </style>
-</head>
-<body>
+import json
+import os
+import random
+import sys
+import pygame
 
-    <div class="info">
-        <span id="levelText">Bölüm: 1 / 3</span> | 
-        <span>Hareket: Yön Tuşları veya W-A-S-D</span>
-    </div>
-    <canvas id="gameCanvas" width="600" height="400"></canvas>
+pygame.init()
 
-<script>
-    const canvas = document.getElementById("gameCanvas");
-    const ctx = canvas.getContext("2d");
-    const levelText = document.getElementById("levelText");
+# --- EKRAN VE AYARLAR ---
+GENISLIK, YUKSEKLIK = 1280, 700
+ekran = pygame.display.set_mode((GENISLIK, YUKSEKLIK))
+pygame.display.set_caption("İki Kale Savaşı - Karakterler & Bakiye")
+saat = pygame.time.Clock()
 
-    let currentLevel = 0;
-    const keys = {};
+KAYIT_DOSYASI = "bakiye.json"
+YER_Y = 475
 
-    // Oyuncu ayarları
-    const player = { x: 30, y: 180, size: 20, speed: 4, color: "#00f5d4" };
+# --- RENKLER ---
+GOKYUZU_UST = (62, 128, 210)
+GOKYUZU_ALT = (172, 216, 252)
+ZEMIN_RENK = (75, 145, 60)
+ZEMIN_KOYU = (55, 110, 45)
+BEYAZ = (255, 255, 255)
+SIYAH = (20, 20, 25)
+ALTIN_RENK = (255, 210, 50)
+KIRMIZI = (215, 55, 55)
+MAVI = (55, 120, 220)
+YESIL = (60, 200, 90)
+GRI = (135, 140, 150)
+KOYU_GRI = (65, 70, 82)
+MOR = (170, 70, 230)
+PANEL_KOYU = (26, 31, 42)
+PANEL_ACIK = (42, 50, 66)
 
-    // 3 Farklı Bölüm Tasarımı
-    const levels = [
-        {
-            goal: { x: 540, y: 180, w: 30, h: 40 },
-            obstacles: [
-                { x: 200, y: 0, w: 30, h: 250, dx: 0, dy: 0 },
-                { x: 370, y: 150, w: 30, h: 250, dx: 0, dy: 0 }
-            ]
-        },
-        {
-            goal: { x: 540, y: 30, w: 30, h: 40 },
-            obstacles: [
-                { x: 180, y: 50, w: 25, h: 120, dx: 0, dy: 3 },
-                { x: 310, y: 200, w: 25, h: 120, dx: 0, dy: -3 },
-                { x: 440, y: 80, w: 25, h: 120, dx: 0, dy: 4 }
-            ]
-        },
-        {
-            goal: { x: 540, y: 330, w: 30, h: 40 },
-            obstacles: [
-                { x: 150, y: 0, w: 20, h: 150, dx: 0, dy: 4 },
-                { x: 250, y: 250, w: 20, h: 150, dx: 0, dy: -4 },
-                { x: 350, y: 50, w: 20, h: 150, dx: 0, dy: 5 },
-                { x: 450, y: 200, w: 20, h: 150, dx: 0, dy: -5 },
-                { x: 100, y: 190, w: 400, h: 20, dx: 0, dy: 0 } // Orta duvar
-            ]
-        }
-    ];
+# --- YAZI TİPLERİ ---
+font_kucuk = pygame.font.SysFont("arial", 16, bold=True)
+font_orta = pygame.font.SysFont("arial", 22, bold=True)
+font_buyuk = pygame.font.SysFont("arial", 54, bold=True)
 
-    window.addEventListener("keydown", e => keys[e.key] = true);
-    window.addEventListener("keyup", e => keys[e.key] = false);
+# --- 6 FARKLI KARAKTER ---
+BIRIM_SIRASI = ["savasci", "okcu", "buyucu", "dev", "suikastci", "sifaci"]
 
-    function resetPlayer() {
-        player.x = 30;
-        player.y = 180;
+BIRIM_TIPLERI = {
+    "savasci": {
+        "ad": "Savaşçı",
+        "tus": "1",
+        "maliyet": 40,
+        "can": 125,
+        "hasar": 19,
+        "hiz": 2.0,
+        "menzil": 46,
+        "bekleme": 44,
+        "gen": 28,
+        "yuk": 52,
+        "renk": (60, 130, 220),
+    },
+    "okcu": {
+        "ad": "Okçu",
+        "tus": "2",
+        "maliyet": 65,
+        "can": 75,
+        "hasar": 17,
+        "hiz": 1.65,
+        "menzil": 270,
+        "bekleme": 52,
+        "gen": 24,
+        "yuk": 48,
+        "renk": (50, 175, 110),
+    },
+    "buyucu": {
+        "ad": "Büyücü",
+        "tus": "3",
+        "maliyet": 100,
+        "can": 90,
+        "hasar": 34,
+        "hiz": 1.35,
+        "menzil": 230,
+        "bekleme": 72,
+        "gen": 26,
+        "yuk": 54,
+        "renk": (155, 70, 220),
+    },
+    "dev": {
+        "ad": "Dev",
+        "tus": "4",
+        "maliyet": 150,
+        "can": 360,
+        "hasar": 45,
+        "hiz": 1.0,
+        "menzil": 64,
+        "bekleme": 88,
+        "gen": 48,
+        "yuk": 88,
+        "renk": (125, 88, 62),
+    },
+    "suikastci": {
+        "ad": "Suikastçı",
+        "tus": "5",
+        "maliyet": 85,
+        "can": 85,
+        "hasar": 30,
+        "hiz": 2.9,
+        "menzil": 42,
+        "bekleme": 30,
+        "gen": 24,
+        "yuk": 46,
+        "renk": (45, 55, 75),
+    },
+    "sifaci": {
+        "ad": "Şifacı",
+        "tus": "6",
+        "maliyet": 95,
+        "can": 95,
+        "hasar": 18,
+        "hiz": 1.45,
+        "menzil": 210,
+        "bekleme": 65,
+        "gen": 25,
+        "yuk": 50,
+        "renk": (70, 210, 195),
+    },
+}
+
+
+# --- KALICI KAYIT (BAKİYE + KARAKTER SEVİYELERİ) ---
+def varsayilan_kayit():
+    return {
+        "bakiye": 200,
+        "seviyeler": {tip: 1 for tip in BIRIM_SIRASI},
     }
 
-    function update() {
-        // Hareket kontrolleri
-        if ((keys["ArrowUp"] || keys["w"] || keys["W"]) && player.y > 0) player.y -= player.speed;
-        if ((keys["ArrowDown"] || keys["s"] || keys["S"]) && player.y + player.size < canvas.height) player.y += player.speed;
-        if ((keys["ArrowLeft"] || keys["a"] || keys["A"]) && player.x > 0) player.x -= player.speed;
-        if ((keys["ArrowRight"] || keys["d"] || keys["D"]) && player.x + player.size < canvas.width) player.x += player.speed;
 
-        const lvl = levels[currentLevel];
+def kayit_yukle():
+    veri = varsayilan_kayit()
+    if os.path.exists(KAYIT_DOSYASI):
+        try:
+            with open(KAYIT_DOSYASI, "r", encoding="utf-8") as f:
+                okunan = json.load(f)
+            veri["bakiye"] = int(okunan.get("bakiye", 200))
+            for tip in BIRIM_SIRASI:
+                veri["seviyeler"][tip] = max(1, int(okunan.get("seviyeler", {}).get(tip, 1)))
+        except Exception:
+            pass
+    return veri
 
-        // Engelleri hareket ettir ve çarpışma kontrol et
-        for (let obs of lvl.obstacles) {
-            obs.x += obs.dx;
-            obs.y += obs.dy;
 
-            if (obs.y <= 0 || obs.y + obs.h >= canvas.height) obs.dy *= -1;
+def kayit_kaydet(veri):
+    try:
+        with open(KAYIT_DOSYASI, "w", encoding="utf-8") as f:
+            json.dump(veri, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
-            if (player.x < obs.x + obs.w &&
-                player.x + player.size > obs.x &&
-                player.y < obs.y + obs.h &&
-                player.y + player.size > obs.y) {
-                resetPlayer(); // Engele çarpınca başa dön
-            }
-        }
 
-        // Bitiş noktasına ulaşıldı mı?
-        const g = lvl.goal;
-        if (player.x < g.x + g.w &&
-            player.x + player.size > g.x &&
-            player.y < g.y + g.h &&
-            player.y + player.size > g.y) {
-            currentLevel++;
-            if (currentLevel >= levels.length) {
-                alert("Tebrikler! 3 bölümü de başarıyla tamamladın!");
-                currentLevel = 0;
-            }
-            levelText.textContent = `Bölüm: ${currentLevel + 1} / 3`;
-            resetPlayer();
-        }
-    }
+def oyundan_cik(kayit):
+    kayit_kaydet(kayit)
+    pygame.quit()
+    sys.exit()
 
-    function draw() {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        const lvl = levels[currentLevel];
 
-        // Bitiş alanını çiz (Yeşil)
-        ctx.fillStyle = "#00ff87";
-        ctx.fillRect(lvl.goal.x, lvl.goal.y, lvl.goal.w, lvl.goal.h);
+def yukseltme_ucreti(seviye):
+    return 90 + (seviye - 1) * 65
 
-        // Engelleri çiz (Kırmızı)
-        ctx.fillStyle = "#e94560";
-        for (let obs of lvl.obstacles) {
-            ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
-        }
 
-        // Oyuncuyu çiz (Turkuaz)
-        ctx.fillStyle = player.color;
-        ctx.fillRect(player.x, player.y, player.size, player.size);
-    }
+def birim_carpani(seviye):
+    return 1.0 + (seviye - 1) * 0.22
 
-    function loop() {
-        update();
-        draw();
-        requestAnimationFrame(loop);
-    }
 
-    loop();
-</script>
-</body>
-</html>
+# --- SINIFLAR ---
+class Kale:
+    def __init__(self, x, taraf, maks_can):
+        self.x = x
+        self.taraf = taraf
+        self.gen = 120
+        self.yuk = 210
+        self.y = YER_Y - self.yuk
+        self.maks_can = maks_can
+        self.can = maks_can
+        self.hasar_sarsinti = 0
+        self.yikildi = False
+        self.yikilma_miktari = 0
+
+    def hasar_al(self, miktar):
+        self.can = max(0, self.can - miktar)
+        self.hasar_sarsinti = 8
+        if self.can == 0:
+            self.yikildi = True
+
+    def guncelle(self):
+        if self.hasar_sarsinti > 0:
+            self.hasar_sarsinti -= 1
+        if self.yikildi and self.yikilma_miktari < self.yuk - 25:
+            self.yikilma_miktari += 4
+
+    def ciz(self, yuzey):
+        sarsinti_x = random.randint(-5, 5) if self.hasar_sarsinti > 0 else 0
+        if self.yikildi and self.yikilma_miktari < self.yuk - 25:
+            sarsinti_x = random.randint(-8, 8)
+
+        cx = self.x + sarsinti_x
+        cy = self.y + self.yikilma_miktari
+        c_yuk = max(25, self.yuk - self.yikilma_miktari)
+
+        ana_renk = (120, 125, 138) if self.taraf == "oyuncu" else (95, 78, 82)
+        koyu_renk = (85, 90, 102) if self.taraf == "oyuncu" else (65, 52, 56)
+        bayrak_renk = MAVI if self.taraf == "oyuncu" else KIRMIZI
+
+        pygame.draw.rect(yuzey, ana_renk, (cx, cy, self.gen, c_yuk), border_radius=4)
+        pygame.draw.rect(yuzey, koyu_renk, (cx, cy, self.gen, c_yuk), 3, border_radius=4)
+
+        if c_yuk > 70:
+            for i in range(4):
+                bx = cx + i * 32
+                pygame.draw.rect(yuzey, ana_renk, (bx, cy - 22, 24, 24))
+                pygame.draw.rect(yuzey, koyu_renk, (bx, cy - 22, 24, 24), 2)
+
+            direk_x = cx + self.gen // 2
+            pygame.draw.line(yuzey, KOYU_GRI, (direk_x, cy - 22), (direk_x, cy - 70), 4)
+            bayrak_yon = 1 if self.taraf == "oyuncu" else -1
+            pygame.draw.polygon(
+                yuzey,
+                bayrak_renk,
+                [
+                    (direk_x, cy - 70),
+                    (direk_x + 36 * bayrak_yon, cy - 58),
+                    (direk_x, cy - 45),
+                ],
+            )
+
+        if c_yuk > 60:
+            kapi_x = cx + self.gen - 34 if self.taraf == "oyuncu" else cx + 10
+            pygame.draw.rect(
+                yuzey,
+                (70, 42, 22),
+                (kapi_x, YER_Y - 58, 24, 58),
+                border_top_left_radius=12,
+                border_top_right_radius=12,
+            )
+
+        oran = self.can / self.maks_can
+        if oran < 0.7 and c_yuk > 80:
+            pygame.draw.line(yuzey, SIYAH, (cx + 25, cy + 30), (cx + 50, cy + 85), 3)
+            pygame.draw.line(yuzey, SIYAH, (cx + 50, cy + 85), (cx + 35, cy + 125), 2)
+        if oran < 0.35 and c_yuk > 80:
+            pygame.draw.line(yuzey, SIYAH, (cx + 85, cy + 20), (cx + 68, cy + 95), 3)
+            pygame.draw.line(yuzey, SIYAH, (cx + 68, cy + 95), (cx + 92, cy + 150), 3)
+
+        bar_gen = 120
+        bar_x = self.x
+        bar_y = self.y - 95
+        pygame.draw.rect(yuzey, SIYAH, (bar_x - 2, bar_y - 2, bar_gen + 4, 18), border_radius=5)
+        doluluk = int(bar_gen * max(0, self.can / self.maks_can))
+        bar_renk = YESIL if self.taraf == "oyuncu" else KIRMIZI
+        pygame.draw.rect(yuzey, bar_renk, (bar_x, bar_y, doluluk, 14), border_radius=4)
+        yazi = font_kucuk.render(f"{int(self.can)}/{self.maks_can}", True, BEYAZ)
+        yuzey.blit(yazi, (bar_x + bar_gen // 2 - yazi.get_width() // 2, bar_y - 2))
+
+
+class Mermi:
+    def __init__(self, x, y, yon, deger, taraf, tur):
+        self.x = x
+        self.y = y
+        self.yon = yon
+        self.deger = deger
+        self.taraf = taraf
+        self.tur = tur
+        self.hiz = 8.5 if tur == "ok" else 6.0
+        self.aktif = True
+
+    def guncelle(self, rakipler, dostlar, hedef_kale):
+        if self.tur == "sifa":
+            for d in dostlar:
+                if 0 < d.can < d.maks_can and abs(d.x - self.x) < 35:
+                    d.can = min(d.maks_can, d.can + self.deger)
+                    self.aktif = False
+                    return
+            self.x += self.yon * 4.5
+            if self.x < 0 or self.x > GENISLIK:
+                self.aktif = False
+            return
+
+        self.x += self.hiz * self.yon
+        if self.x < 0 or self.x > GENISLIK:
+            self.aktif = False
+            return
+
+        for b in rakipler:
+            if b.can > 0 and abs(self.x - b.x) < b.gen * 0.65:
+                b.hasar_al(self.deger)
+                self.aktif = False
+                return
+
+        if self.taraf == "oyuncu" and self.x >= hedef_kale.x:
+            hedef_kale.hasar_al(self.deger)
+            self.aktif = False
+        elif self.taraf == "dusman" and self.x <= hedef_kale.x + hedef_kale.gen:
+            hedef_kale.hasar_al(self.deger)
+            self.aktif = False
+
+    def ciz(self, yuzey):
+        if self.tur == "ok":
+            uc_x = self.x + 14 * self.yon
+            pygame.draw.line(yuzey, (90, 55, 25), (self.x - 10 * self.yon, self.y), (uc_x, self.y), 3)
+            pygame.draw.polygon(
+                yuzey,
+                GRI,
+                [(uc_x + 5 * self.yon, self.y), (uc_x - 3 * self.yon, self.y - 4), (uc_x - 3 * self.yon, self.y + 4)],
+            )
+        elif self.tur == "sifa":
+            pygame.draw.circle(yuzey, (90, 245, 210), (int(self.x), int(self.y)), 8)
+            pygame.draw.circle(yuzey, BEYAZ, (int(self.x), int(self.y)), 3)
+        else:
+            pygame.draw.circle(yuzey, (215, 130, 255), (int(self.x), int(self.y)), 9)
+            pygame.draw.circle(yuzey, BEYAZ, (int(self.x), int(self.y)), 4)
+
+
+class Parcacik:
+    def __init__(self, x, y, renk, boyut=6):
+        self.x = x
+        self.y = y
+        self.vx = random.uniform(-4.5, 4.5)
+        self.vy = random.uniform(-7.0, -1.5)
+        self.renk = renk
+        self.boyut = random.randint(max(2, boyut - 2), boyut + 3)
+        self.omur = random.randint(25, 55)
+
+    def guncelle(self):
+        self.x += self.vx
+        self.y += self.vy
+        self.vy += 0.28
+        self.omur -= 1
+
+    def ciz(self, yuzey):
+        if self.omur > 0:
+            pygame.draw.rect(yuzey, self.renk, (self.x, self.y, self.boyut, self.boyut))
+
+
+class Birim:
+    def __init__(self, tip_adi, taraf, x, seviye=1, dusman_carpani=1.0):
+        oz = BIRIM_TIPLERI[tip_adi]
+        self.tip = tip_adi
+        self.taraf = taraf
+        self.yon = 1 if taraf == "oyuncu" else -1
+        self.x = x
+        self.gen = oz["gen"]
+        self.yuk = oz["yuk"]
+        self.y = YER_Y - self.yuk
+        self.seviye = seviye
+
+        carp = birim_carpani(seviye) * (dusman_carpani if taraf == "dusman" else 1.0)
+        self.maks_can = int(oz["can"] * carp)
+        self.can = self.maks_can
+        self.guc = int(oz["hasar"] * carp)
+        self.hiz = oz["hiz"]
+        self.menzil = oz["menzil"]
+        self.bekleme_suresi = oz["bekleme"]
+        self.sayac = 0
+        self.saldiri_anim = 0
+        self.yurume_faz = random.uniform(0, 6.28)
+        self.renk = oz["renk"] if taraf == "oyuncu" else (
+            min(255, int(oz["renk"][0] * 0.4 + 135)),
+            int(oz["renk"][1] * 0.35),
+            int(oz["renk"][2] * 0.35),
+        )
+
+    def hasar_al(self, miktar):
+        self.can -= miktar
+
+    def guncelle(self, rakipler, dostlar, hedef_kale, mermiler):
+        if self.sayac > 0:
+            self.sayac -= 1
+        if self.saldiri_anim > 0:
+            self.saldiri_anim -= 1
+
+        if self.tip == "sifaci":
+            yarali = [d for d in dostlar if d is not self and d.can > 0 and d.can < d.maks_can and abs(d.x - self.x) <= self.menzil]
+            if yarali and self.sayac == 0:
+                hedef = min(yarali, key=lambda b: b.can / b.maks_can)
+                self.sayac = self.bekleme_suresi
+                self.saldiri_anim = 12
+                mermiler.append(Mermi(self.x, self.y + 20, 1 if hedef.x >= self.x else -1, self.guc, self.taraf, "sifa"))
+                return
+
+        en_yakin_rakip = None
+        en_yakin_mesafe = 99999
+        for d in rakipler:
+            if d.can > 0:
+                mesafe = (d.x - self.x) * self.yon
+                if -10 <= mesafe < en_yakin_mesafe:
+                    en_yakin_mesafe = mesafe
+                    en_yakin_rakip = d
+
+        if self.taraf == "oyuncu":
+            kale_mesafe = hedef_kale.x - self.x
+        else:
+            kale_mesafe = self.x - (hedef_kale.x + hedef_kale.gen)
+
+        hedef_var = False
+        if en_yakin_rakip and en_yakin_mesafe <= self.menzil:
+            hedef_var = True
+            if self.sayac == 0:
+                self.saldir(en_yakin_rakip, None, mermiler)
+        elif kale_mesafe <= self.menzil and hedef_kale.can > 0:
+            hedef_var = True
+            if self.sayac == 0:
+                self.saldir(None, hedef_kale, mermiler)
+
+        if not hedef_var:
+            self.x += self.hiz * self.yon
+            self.yurume_faz += 0.2
+
+    def saldir(self, rakip, kale, mermiler):
+        self.sayac = self.bekleme_suresi
+        self.saldiri_anim = 12
+        if self.tip == "okcu":
+            mermiler.append(Mermi(self.x + 12 * self.yon, self.y + 18, self.yon, self.guc, self.taraf, "ok"))
+        elif self.tip == "buyucu":
+            mermiler.append(Mermi(self.x + 16 * self.yon, self.y + 16, self.yon, self.guc, self.taraf, "buyu"))
+        else:
+            if rakip:
+                rakip.hasar_al(self.guc)
+            elif kale:
+                kale.hasar_al(self.guc)
+
+    def ciz(self, yuzey):
+        sekme = abs(pygame.math.Vector2(1, 0).rotate_rad(self.yurume_faz).y) * 3
+        by = self.y - sekme
+        cx = int(self.x)
+
+        pygame.draw.rect(yuzey, self.renk, (cx - self.gen // 2, by + 16, self.gen, self.yuk - 16), border_radius=6)
+        pygame.draw.rect(yuzey, SIYAH, (cx - self.gen // 2, by + 16, self.gen, self.yuk - 16), 2, border_radius=6)
+
+        kafa_r = 10 if self.tip != "dev" else 17
+        pygame.draw.circle(yuzey, (235, 198, 165), (cx, int(by + kafa_r)), kafa_r)
+        pygame.draw.circle(yuzey, SIYAH, (cx, int(by + kafa_r)), kafa_r, 2)
+        pygame.draw.circle(yuzey, SIYAH, (cx + 4 * self.yon, int(by + kafa_r - 2)), 2 if self.tip != "dev" else 3)
+
+        savurma = 10 if self.saldiri_anim > 0 else 0
+        if self.tip == "savasci":
+            kx = cx + (self.gen // 2 + 4) * self.yon
+            ky = by + 28 - savurma
+            pygame.draw.line(yuzey, (215, 225, 235), (kx, ky), (kx + 22 * self.yon, ky - 18 + savurma * 1.5), 4)
+            pygame.draw.circle(yuzey, (160, 120, 60), (cx - 4 * self.yon, int(by + 30)), 8)
+            pygame.draw.circle(yuzey, ALTIN_RENK, (cx - 4 * self.yon, int(by + 30)), 8, 2)
+        elif self.tip == "okcu":
+            yay_x = cx + 12 * self.yon
+            pygame.draw.arc(
+                yuzey,
+                (110, 65, 25),
+                (yay_x - 8, by + 14, 16, 30),
+                -1.3 if self.yon == 1 else 1.8,
+                1.3 if self.yon == 1 else 4.4,
+                3,
+            )
+        elif self.tip == "buyucu":
+            pygame.draw.polygon(
+                yuzey,
+                (70, 30, 110) if self.taraf == "oyuncu" else (110, 25, 35),
+                [(cx - 12, by + 4), (cx + 12, by + 4), (cx, by - 16)],
+            )
+            ax = cx + 15 * self.yon
+            pygame.draw.line(yuzey, (100, 60, 25), (ax, by + 48), (ax, by + 10), 4)
+            pygame.draw.circle(yuzey, MOR if self.taraf == "oyuncu" else (255, 110, 80), (ax, int(by + 8)), 6)
+        elif self.tip == "dev":
+            gx = cx + (self.gen // 2 + 6) * self.yon
+            gy = by + 40 - savurma * 1.5
+            uc_x = gx + 34 * self.yon
+            uc_y = gy - 26 + savurma * 3.0
+            pygame.draw.line(yuzey, (80, 50, 25), (gx, gy), (uc_x, uc_y), 7)
+            pygame.draw.circle(yuzey, KOYU_GRI, (int(uc_x), int(uc_y)), 12)
+            pygame.draw.circle(yuzey, SIYAH, (int(uc_x), int(uc_y)), 12, 2)
+        elif self.tip == "suikastci":
+            pygame.draw.line(yuzey, (220, 230, 240), (cx + 10 * self.yon, by + 28 - savurma), (cx + 24 * self.yon, by + 22 - savurma), 3)
+            pygame.draw.line(yuzey, (220, 230, 240), (cx + 8 * self.yon, by + 38 + savurma), (cx + 22 * self.yon, by + 34 + savurma), 3)
+        elif self.tip == "sifaci":
+            ax = cx + 14 * self.yon
+            pygame.draw.line(yuzey, (235, 235, 240), (ax, by + 48), (ax, by + 8), 3)
+            pygame.draw.circle(yuzey, (80, 240, 200), (ax, int(by + 8)), 6)
+
+        if self.can < self.maks_can:
+            bg = self.gen + 6
+            bx = cx - bg // 2
+            pygame.draw.rect(yuzey, SIYAH, (bx, by - 12, bg, 6))
+            oran = max(0, self.can / self.maks_can)
+            pygame.draw.rect(yuzey, YESIL if self.taraf == "oyuncu" else KIRMIZI, (bx, by - 12, int(bg * oran), 6))
+
+
+# --- ARKA PLAN ---
+def arkaplan_ciz(yuzey):
+    for i in range(YER_Y):
+        t = i / YER_Y
+        r = int(GOKYUZU_UST[0] * (1 - t) + GOKYUZU_ALT[0] * t)
+        g = int(GOKYUZU_UST[1] * (1 - t) + GOKYUZU_ALT[1] * t)
+        b = int(GOKYUZU_UST[2] * (1 - t) + GOKYUZU_ALT[2] * t)
+        pygame.draw.line(yuzey, (r, g, b), (0, i), (GENISLIK, i))
+
+    pygame.draw.circle(yuzey, (255, 245, 180), (640, 110), 48)
+    pygame.draw.ellipse(yuzey, (95, 165, 90), (-120, 395, 540, 180))
+    pygame.draw.ellipse(yuzey, (85, 155, 80), (350, 385, 640, 200))
+    pygame.draw.ellipse(yuzey, (95, 165, 90), (850, 400, 540, 180))
+
+    pygame.draw.rect(yuzey, ZEMIN_RENK, (0, YER_Y, GENISLIK, YUKSEKLIK - YER_Y))
+    pygame.draw.rect(yuzey, ZEMIN_KOYU, (0, YER_Y, GENISLIK, 12))
+
+
+def oyunu_kur(seviye=1):
+    oyuncu_kale = Kale(25, "oyuncu", maks_can=520 + (seviye - 1) * 100)
+    dusman_kale = Kale(GENISLIK - 145, "dusman", maks_can=460 + (seviye - 1) * 180)
+    return oyuncu_kale, dusman_kale, [], [], [], [], 160 + (seviye - 1) * 25, 0
+
+
+def butonlari_olustur():
+    butonlar = []
+    baslangic_x = 24
+    aralik = 206
+    for idx, t in enumerate(BIRIM_SIRASI):
+        rect = pygame.Rect(baslangic_x + idx * aralik, 555, 196, 122)
+        butonlar.append((t, rect))
+    return butonlar
+
+
+def duraklat_menusu_ciz(yuzey):
+    perde = pygame.Surface((GENISLIK, YUKSEKLIK), pygame.SRCALPHA)
+    perde.fill((0, 0, 0, 155))
+    yuzey.blit(perde, (0, 0))
+
+    kutu = pygame.Rect(GENISLIK // 2 - 220, 165, 440, 310)
+    pygame.draw.rect(yuzey, PANEL_KOYU, kutu, border_radius=16)
+    pygame.draw.rect(yuzey, ALTIN_RENK, kutu, 3, border_radius=16)
+
+    baslik = font_buyuk.render("DURAKLATILDI", True, ALTIN_RENK)
+    yuzey.blit(baslik, (kutu.centerx - baslik.get_width() // 2, kutu.y + 24))
+
+    devam_rect = pygame.Rect(kutu.x + 55, kutu.y + 105, 330, 50)
+    karakter_rect = pygame.Rect(kutu.x + 55, kutu.y + 168, 330, 50)
+    cikis_rect = pygame.Rect(kutu.x + 55, kutu.y + 231, 330, 50)
+
+    pygame.draw.rect(yuzey, YESIL, devam_rect, border_radius=10)
+    pygame.draw.rect(yuzey, ALTIN_RENK, karakter_rect, border_radius=10)
+    pygame.draw.rect(yuzey, KIRMIZI, cikis_rect, border_radius=10)
+
+    t1 = font_orta.render("Devam Et [P]", True, BEYAZ)
+    t2 = font_orta.render("Karakterler Bloğu [G]", True, SIYAH)
+    t3 = font_orta.render("Oyundan Çık [ESC]", True, BEYAZ)
+
+    yuzey.blit(t1, (devam_rect.centerx - t1.get_width() // 2, devam_rect.centery - t1.get_height() // 2))
+    yuzey.blit(t2, (karakter_rect.centerx - t2.get_width() // 2, karakter_rect.centery - t2.get_height() // 2))
+    yuzey.blit(t3, (cikis_rect.centerx - t3.get_width() // 2, cikis_rect.centery - t3.get_height() // 2))
+
+    return devam_rect, karakter_rect, cikis_rect
+
+
+def karakter_blogu_ciz(yuzey, kayit, durum_mesaji):
+    perde = pygame.Surface((GENISLIK, YUKSEKLIK), pygame.SRCALPHA)
+    perde.fill((0, 0, 0, 165))
+    yuzey.blit(perde, (0, 0))
+
+    blok = pygame.Rect(140, 95, 1000, 460)
+    pygame.draw.rect(yuzey, PANEL_KOYU, blok, border_radius=16)
+    pygame.draw.rect(yuzey, ALTIN_RENK, blok, 3, border_radius=16)
+
+    baslik = font_orta.render("KARAKTERLER BLOĞU — GÜÇLENDİRME", True, ALTIN_RENK)
+    bakiye_t = font_orta.render(f"Bakiye: {kayit['bakiye']} Altın", True, YESIL)
+    kapat_rect = pygame.Rect(blok.right - 125, blok.y + 16, 105, 38)
+
+    yuzey.blit(baslik, (blok.x + 24, blok.y + 20))
+    yuzey.blit(bakiye_t, (blok.right - 340, blok.y + 22))
+    pygame.draw.rect(yuzey, KIRMIZI, kapat_rect, border_radius=8)
+    kapat_yazi = font_kucuk.render("Kapat [G]", True, BEYAZ)
+    yuzey.blit(kapat_yazi, (kapat_rect.x + 17, kapat_rect.y + 10))
+
+    yukselt_butonlari = []
+    for idx, tip in enumerate(BIRIM_SIRASI):
+        sutun = idx % 3
+        satir = idx // 3
+        kart = pygame.Rect(blok.x + 26 + sutun * 322, blok.y + 78 + satir * 172, 304, 152)
+        pygame.draw.rect(yuzey, PANEL_ACIK, kart, border_radius=12)
+        pygame.draw.rect(yuzey, BIRIM_TIPLERI[tip]["renk"], kart, 2, border_radius=12)
+
+        oz = BIRIM_TIPLERI[tip]
+        lvl = kayit["seviyeler"][tip]
+        carp = birim_carpani(lvl)
+        ucret = yukseltme_ucreti(lvl)
+        yeterli = kayit["bakiye"] >= ucret
+
+        ad_y = font_orta.render(f"{oz['ad']}  Lv.{lvl}", True, BEYAZ)
+        can_y = font_kucuk.render(f"Can: {int(oz['can'] * carp)}", True, (200, 220, 240))
+        etiket = "Şifa" if tip == "sifaci" else "Hasar"
+        guc_y = font_kucuk.render(f"{etiket}: {int(oz['hasar'] * carp)}", True, (255, 225, 160))
+
+        yuzey.blit(ad_y, (kart.x + 14, kart.y + 12))
+        yuzey.blit(can_y, (kart.x + 14, kart.y + 46))
+        yuzey.blit(guc_y, (kart.x + 14, kart.y + 68))
+
+        btn = pygame.Rect(kart.x + 14, kart.y + 102, kart.w - 28, 38)
+        pygame.draw.rect(yuzey, YESIL if yeterli else KOYU_GRI, btn, border_radius=8)
+        btn_y = font_kucuk.render(f"Güçlendir ({ucret} Altın)", True, BEYAZ if yeterli else GRI)
+        yuzey.blit(btn_y, (btn.x + btn.w // 2 - btn_y.get_width() // 2, btn.y + 10))
+        yukselt_butonlari.append((tip, btn, ucret))
+
+    if durum_mesaji:
+        m_yazi = font_kucuk.render(durum_mesaji, True, ALTIN_RENK)
+        yuzey.blit(m_yazi, (blok.x + 26, blok.bottom - 30))
+
+    return kapat_rect, yukselt_butonlari
+
+
+def main():
+    kayit = kayit_yukle()
+    seviye = 1
+    durum = "oynuyor"  # "oynuyor", "duraklatildi", "kazandi", "kaybetti"
+    karakter_blogu_acik = False
+    son_odul_eklendi = False
+    son_odul_miktari = 0
+    blok_mesaji = ""
+
+    oyuncu_kale, dusman_kale, oyuncu_birimler, dusman_birimler, mermiler, parcaciklar, mac_altin, mac_kazanc = oyunu_kur(seviye)
+    butonlar = butonlari_olustur()
+
+    blok_ac_rect = pygame.Rect(GENISLIK - 455, 14, 195, 44)
+    duraklat_rect = pygame.Rect(GENISLIK - 248, 14, 130, 44)
+    cikis_ust_rect = pygame.Rect(GENISLIK - 108, 14, 88, 44)
+
+    altin_sayaci = 0
+    dusman_uretim_sayaci = 60
+
+    while True:
+        saat.tick(60)
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                oyundan_cik(kayit)
+
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    if karakter_blogu_acik:
+                        karakter_blogu_acik = False
+                    else:
+                        oyundan_cik(kayit)
+
+                if event.key == pygame.K_g:
+                    karakter_blogu_acik = not karakter_blogu_acik
+                    blok_mesaji = ""
+
+                if event.key == pygame.K_p and not karakter_blogu_acik:
+                    if durum == "oynuyor":
+                        durum = "duraklatildi"
+                    elif durum == "duraklatildi":
+                        durum = "oynuyor"
+
+                if durum == "oynuyor" and not karakter_blogu_acik:
+                    tus_haritasi = {
+                        pygame.K_1: "savasci",
+                        pygame.K_2: "okcu",
+                        pygame.K_3: "buyucu",
+                        pygame.K_4: "dev",
+                        pygame.K_5: "suikastci",
+                        pygame.K_6: "sifaci",
+                    }
+                    if event.key in tus_haritasi:
+                        tip = tus_haritasi[event.key]
+                        maliyet = BIRIM_TIPLERI[tip]["maliyet"]
+                        if mac_altin >= maliyet:
+                            mac_altin -= maliyet
+                            oyuncu_birimler.append(
+                                Birim(tip, "oyuncu", oyuncu_kale.x + oyuncu_kale.gen + 10, seviye=kayit["seviyeler"][tip])
+                            )
+                elif durum in ("kazandi", "kaybetti") and not karakter_blogu_acik:
+                    if event.key in (pygame.K_SPACE, pygame.K_RETURN):
+                        if durum == "kazandi":
+                            seviye += 1
+                        oyuncu_kale, dusman_kale, oyuncu_birimler, dusman_birimler, mermiler, parcaciklar, mac_altin, mac_kazanc = oyunu_kur(seviye)
+                        durum = "oynuyor"
+                        son_odul_eklendi = False
+                        son_odul_miktari = 0
+                        dusman_uretim_sayaci = 60
+
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                pos = event.pos
+
+                if karakter_blogu_acik:
+                    kapat_rect, yukselt_butonlari = karakter_blogu_ciz(ekran, kayit, blok_mesaji)
+                    if kapat_rect.collidepoint(pos):
+                        karakter_blogu_acik = False
+                    else:
+                        for tip, btn, ucret in yukselt_butonlari:
+                            if btn.collidepoint(pos):
+                                if kayit["bakiye"] >= ucret:
+                                    kayit["bakiye"] -= ucret
+                                    kayit["seviyeler"][tip] += 1
+                                    kayit_kaydet(kayit)
+                                    blok_mesaji = f"{BIRIM_TIPLERI[tip]['ad']} Lv.{kayit['seviyeler'][tip]} oldu!"
+                                else:
+                                    blok_mesaji = "Yetersiz bakiye! Maç oynayarak para kazan."
+                    continue
+
+                if durum == "duraklatildi":
+                    devam_rect, karakter_rect, cikis_rect = duraklat_menusu_ciz(ekran)
+                    if devam_rect.collidepoint(pos):
+                        durum = "oynuyor"
+                    elif karakter_rect.collidepoint(pos):
+                        karakter_blogu_acik = True
+                        blok_mesaji = ""
+                    elif cikis_rect.collidepoint(pos):
+                        oyundan_cik(kayit)
+                    continue
+
+                if cikis_ust_rect.collidepoint(pos):
+                    oyundan_cik(kayit)
+                if duraklat_rect.collidepoint(pos):
+                    durum = "oynuyor" if durum == "duraklatildi" else "duraklatildi"
+                    continue
+                if blok_ac_rect.collidepoint(pos):
+                    karakter_blogu_acik = True
+                    blok_mesaji = ""
+                    continue
+
+                if durum == "oynuyor":
+                    for tip, rect in butonlar:
+                        if rect.collidepoint(pos):
+                            maliyet = BIRIM_TIPLERI[tip]["maliyet"]
+                            if mac_altin >= maliyet:
+                                mac_altin -= maliyet
+                                oyuncu_birimler.append(
+                                    Birim(tip, "oyuncu", oyuncu_kale.x + oyuncu_kale.gen + 10, seviye=kayit["seviyeler"][tip])
+                                )
+                elif durum in ("kazandi", "kaybetti"):
+                    if durum == "kazandi":
+                        seviye += 1
+                    oyuncu_kale, dusman_kale, oyuncu_birimler, dusman_birimler, mermiler, parcaciklar, mac_altin, mac_kazanc = oyunu_kur(seviye)
+                    durum = "oynuyor"
+                    son_odul_eklendi = False
+                    son_odul_miktari = 0
+                    dusman_uretim_sayaci = 60
+
+        # --- GÜNCELLEME ---
+        if durum == "oynuyor" and not karakter_blogu_acik:
+            altin_sayaci += 1
+            if altin_sayaci >= 18:
+                gelir = 4 + seviye
+                mac_altin += gelir
+                mac_kazanc += gelir // 2
+                altin_sayaci = 0
+
+            dusman_uretim_sayaci -= 1
+            if dusman_uretim_sayaci <= 0:
+                havuz = ["savasci", "savasci", "okcu", "suikastci"]
+                if seviye >= 2:
+                    havuz.extend(["buyucu", "sifaci"])
+                if seviye >= 3:
+                    havuz.append("dev")
+                secilen = random.choice(havuz)
+                d_carp = 1.0 + (seviye - 1) * 0.14
+                dusman_birimler.append(Birim(secilen, "dusman", dusman_kale.x - 10, seviye=1, dusman_carpani=d_carp))
+                dusman_uretim_sayaci = max(70, 190 - seviye * 16) + random.randint(-20, 35)
+
+            for b in oyuncu_birimler:
+                b.guncelle(dusman_birimler, oyuncu_birimler, dusman_kale, mermiler)
+            for b in dusman_birimler:
+                b.guncelle(oyuncu_birimler, dusman_birimler, oyuncu_kale, mermiler)
+
+            for m in mermiler:
+                if m.taraf == "oyuncu":
+                    m.guncelle(dusman_birimler, oyuncu_birimler, dusman_kale)
+                else:
+                    m.guncelle(oyuncu_birimler, dusman_birimler, oyuncu_kale)
+            mermiler = [m for m in mermiler if m.aktif]
+
+            kalan_dusman = []
+            for d in dusman_birimler:
+                if d.can <= 0:
+                    odul = int(BIRIM_TIPLERI[d.tip]["maliyet"] * 0.45)
+                    mac_altin += odul
+                    mac_kazanc += odul
+                    for _ in range(8):
+                        parcaciklar.append(Parcacik(d.x, d.y + 25, d.renk))
+                else:
+                    kalan_dusman.append(d)
+            dusman_birimler = kalan_dusman
+
+            kalan_oyuncu = []
+            for b in oyuncu_birimler:
+                if b.can <= 0:
+                    for _ in range(8):
+                        parcaciklar.append(Parcacik(b.x, b.y + 25, b.renk))
+                else:
+                    kalan_oyuncu.append(b)
+            oyuncu_birimler = kalan_oyuncu
+
+            if dusman_kale.can <= 0 and not son_odul_eklendi:
+                durum = "kazandi"
+                bonus = 100 + seviye * 35
+                son_odul_miktari = mac_kazanc + bonus
+                kayit["bakiye"] += son_odul_miktari
+                kayit_kaydet(kayit)
+                son_odul_eklendi = True
+                for _ in range(45):
+                    parcaciklar.append(Parcacik(dusman_kale.x + random.randint(0, dusman_kale.gen), random.randint(dusman_kale.y, YER_Y), (100, 85, 88), 10))
+            elif oyuncu_kale.can <= 0 and not son_odul_eklendi:
+                durum = "kaybetti"
+                teselli = 25 + seviye * 10
+                son_odul_miktari = mac_kazanc + teselli
+                kayit["bakiye"] += son_odul_miktari
+                kayit_kaydet(kayit)
+                son_odul_eklendi = True
+                for _ in range(45):
+                    parcaciklar.append(Parcacik(oyuncu_kale.x + random.randint(0, oyuncu_kale.gen), random.randint(oyuncu_kale.y, YER_Y), (125, 130, 140), 10))
+
+        if durum != "duraklatildi":
+            oyuncu_kale.guncelle()
+            dusman_kale.guncelle()
+            for p in parcaciklar:
+                p.guncelle()
+            parcaciklar = [p for p in parcaciklar if p.omur > 0]
+
+        # --- ÇİZİM ---
+        arkaplan_ciz(ekran)
+        oyuncu_kale.ciz(ekran)
+        dusman_kale.ciz(ekran)
+
+        for b in oyuncu_birimler:
+            b.ciz(ekran)
+        for b in dusman_birimler:
+            b.ciz(ekran)
+        for m in mermiler:
+            m.ciz(ekran)
+        for p in parcaciklar:
+            p.ciz(ekran)
+
+        # Üst bar
+        pygame.draw.rect(ekran, PANEL_KOYU, (20, 14, 540, 44), border_radius=10)
+        ekran.blit(font_orta.render(f"Maç Altını: {mac_altin}", True, ALTIN_RENK), (36, 23))
+        ekran.blit(font_orta.render(f"Seviye: {seviye}", True, BEYAZ), (235, 23))
+        ekran.blit(font_orta.render(f"Bakiye: {kayit['bakiye']}", True, YESIL), (370, 23))
+
+        pygame.draw.rect(ekran, ALTIN_RENK, blok_ac_rect, border_radius=10)
+        ekran.blit(font_orta.render("Karakterler [G]", True, SIYAH), (blok_ac_rect.x + 15, blok_ac_rect.y + 10))
+
+        pygame.draw.rect(ekran, PANEL_ACIK, duraklat_rect, border_radius=10)
+        pygame.draw.rect(ekran, BEYAZ, duraklat_rect, 2, border_radius=10)
+        d_etiket = "Devam [P]" if durum == "duraklatildi" else "Durdur [P]"
+        ekran.blit(font_kucuk.render(d_etiket, True, BEYAZ), (duraklat_rect.x + 18, duraklat_rect.y + 13))
+
+        pygame.draw.rect(ekran, KIRMIZI, cikis_ust_rect, border_radius=10)
+        ekran.blit(font_kucuk.render("Çıkış", True, BEYAZ), (cikis_ust_rect.x + 24, cikis_ust_rect.y + 13))
+
+        # Alt asker çağırma paneli
+        pygame.draw.rect(ekran, PANEL_KOYU, (0, 540, GENISLIK, 160))
+        pygame.draw.line(ekran, ALTIN_RENK, (0, 540), (GENISLIK, 540), 3)
+
+        for tip, rect in butonlar:
+            oz = BIRIM_TIPLERI[tip]
+            lvl = kayit["seviyeler"][tip]
+            carp = birim_carpani(lvl)
+            yeterli = mac_altin >= oz["maliyet"]
+
+            pygame.draw.rect(ekran, PANEL_ACIK if yeterli else (42, 42, 48), rect, border_radius=10)
+            pygame.draw.rect(ekran, ALTIN_RENK if yeterli else KOYU_GRI, rect, 2, border_radius=10)
+
+            ekran.blit(font_orta.render(f"[{oz['tus']}] {oz['ad']} Lv.{lvl}", True, BEYAZ if yeterli else GRI), (rect.x + 10, rect.y + 10))
+            ekran.blit(font_kucuk.render(f"{oz['maliyet']} Altın", True, ALTIN_RENK if yeterli else GRI), (rect.x + 10, rect.y + 42))
+            ekran.blit(font_kucuk.render(f"Can: {int(oz['can'] * carp)}  Güç: {int(oz['hasar'] * carp)}", True, (205, 215, 230) if yeterli else GRI), (rect.x + 10, rect.y + 68))
+            ekran.blit(font_kucuk.render("Dostlara can basar" if tip == "sifaci" else "Otomatik saldırı", True, (130, 235, 215) if tip == "sifaci" else GRI), (rect.x + 10, rect.y + 92))
+
+        if durum in ("kazandi", "kaybetti"):
+            perde = pygame.Surface((GENISLIK, YUKSEKLIK), pygame.SRCALPHA)
+            perde.fill((0, 0, 0, 130))
+            ekran.blit(perde, (0, 0))
+
+            if durum == "kazandi":
+                baslik = font_buyuk.render("KAZANDIN! KALE YIKILDI!", True, ALTIN_RENK)
+                alt1 = font_orta.render(f"Bakiyene +{son_odul_miktari} Altın eklendi! (Yeni Bakiye: {kayit['bakiye']})", True, YESIL)
+                alt2 = font_orta.render(f"Tıklayarak veya BOŞLUK ile Seviye {seviye + 1}'e geç", True, BEYAZ)
+            else:
+                baslik = font_buyuk.render("KAYBETTİN!", True, KIRMIZI)
+                alt1 = font_orta.render(f"Bakiyene +{son_odul_miktari} Altın eklendi! (Yeni Bakiye: {kayit['bakiye']})", True, ALTIN_RENK)
+                alt2 = font_orta.render("Tıklayarak veya BOŞLUK ile tekrar dene", True, BEYAZ)
+
+            ekran.blit(baslik, (GENISLIK // 2 - baslik.get_width() // 2, 185))
+            ekran.blit(alt1, (GENISLIK // 2 - alt1.get_width() // 2, 260))
+            ekran.blit(alt2, (GENISLIK // 2 - alt2.get_width() // 2, 305))
+
+        if durum == "duraklatildi" and not karakter_blogu_acik:
+            duraklat_menusu_ciz(ekran)
+
+        if karakter_blogu_acik:
+            karakter_blogu_ciz(ekran, kayit, blok_mesaji)
+
+        pygame.display.flip()
+
+
+if __name__ == "__main__":
+    main()
